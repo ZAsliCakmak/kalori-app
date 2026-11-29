@@ -36,39 +36,40 @@ export default function AddScreen() {
   const [mealOpen, setMealOpen] = useState(false);
   const [tab, setTab] = useState<Tab>("recent");
   const [query, setQuery] = useState("");
-  const [remote, setRemote] = useState<Food[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const searchTerm = query.trim();
+  const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<{
+    term: string;
+    attempt: number;
+    foods: Food[];
+    failed: boolean;
+  } | null>(null);
+  const current = result?.term === searchTerm && result.attempt === attempt ? result : null;
+  const loading = searchTerm.length >= 2 && !current;
   const [staged, setStaged] = useState<Food[]>([]);
   const [quickOpen, setQuickOpen] = useState(false);
 
   // Yazmayı bırakınca (800 ms; arama limiti dakikada 10 istek) Open Food Facts'te ara
   useEffect(() => {
-    const q = query.trim();
-    setError(null);
-    if (q.length < 2) {
-      setRemote([]);
-      setLoading(false);
+    if (searchTerm.length < 2) {
+      setResult(null);
       return;
     }
     const ctrl = new AbortController();
-    setLoading(true);
+    setResult(null);
     const t = setTimeout(async () => {
       try {
-        setRemote(await searchFoods(q, ctrl.signal));
-      } catch (e: any) {
-        if (e?.name === "AbortError") return;
-        setRemote([]);
-        setError("Çevrimiçi sonuçlar alınamadı. Bağlantını kontrol edip tekrar dene.");
-      } finally {
-        if (!ctrl.signal.aborted) setLoading(false);
+        const foods = await searchFoods(searchTerm, ctrl.signal);
+        if (!ctrl.signal.aborted) setResult({ term: searchTerm, attempt, foods, failed: false });
+      } catch {
+        if (!ctrl.signal.aborted) setResult({ term: searchTerm, attempt, foods: [], failed: true });
       }
     }, 800);
     return () => {
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [query]);
+  }, [searchTerm, attempt]);
 
   // Son eklenenler: günlükteki kayıtlardan, en yeniden eskiye, tekrarsız
   const recents = useMemo(() => {
@@ -86,7 +87,7 @@ export default function AddScreen() {
 
   const searching = query.trim().length > 0;
   const data = searching
-    ? [...searchCommon(query), ...remote]
+    ? [...searchCommon(query), ...(current?.foods ?? [])]
     : tab === "recent"
       ? recents
       : tab === "fav"
@@ -127,7 +128,9 @@ export default function AddScreen() {
   const stagedKcal = staged.reduce((s, f) => s + (f.kcal * portion(f)) / 100, 0);
 
   const emptyText = searching
-    ? "Sonuç bulunamadı. Farklı bir kelime dene."
+    ? searchTerm.length < 2
+      ? "Çevrimiçi arama için en az iki karakter yaz."
+      : `“${searchTerm}” için sonuç bulunamadı. Besin adını veya markayı farklı yazmayı dene.`
     : tab === "recent"
       ? "Henüz kayıt yok. Arama yap ya da Temel besinler sekmesine bak."
       : tab === "fav"
@@ -196,7 +199,18 @@ export default function AddScreen() {
             <Ionicons name="barcode-outline" size={22} color={COLORS.ink} />
           </Pressable>
         </View>
-        {error ? <Text className="mt-2 text-xs text-fat">{error}</Text> : null}
+        {current?.failed ? (
+          <View className="mt-3 rounded-2xl bg-white p-4">
+            <Text className="text-base font-bold text-ink">Çevrimiçi arama tamamlanamadı</Text>
+            <Text className="mt-1 text-sm text-slate-600">
+              {data.length ? "Eşleşen temel besinleri aşağıdan seçebilirsin." : "Bağlantını kontrol edip tekrar deneyebilirsin."}
+            </Text>
+            <Pressable accessibilityRole="button" onPress={() => setAttempt(n => n + 1)}
+              className="mt-3 self-start rounded-full bg-pill px-4 py-2">
+              <Text className="font-bold text-brand-dark">Tekrar dene</Text>
+            </Pressable>
+          </View>
+        ) : null}
 
         {!searching ? (
           <>
@@ -243,8 +257,16 @@ export default function AddScreen() {
         keyboardShouldPersistTaps="handled"
         contentContainerClassName="px-5 pb-6 pt-3"
         ListEmptyComponent={
-          loading ? undefined : (
-            <Text className="mt-8 text-center text-sm text-slate-500">{emptyText}</Text>
+          loading || current?.failed ? null : (
+            <View className="items-center rounded-2xl bg-white p-5">
+              <Ionicons name="search-outline" size={24} color={COLORS.brandDark} />
+              <Text className="mt-2 text-center text-sm text-slate-600">{emptyText}</Text>
+              <Pressable accessibilityRole="button"
+                onPress={() => { setQuery(""); setTab("common"); }}
+                className="mt-3 rounded-full bg-pill px-4 py-2">
+                <Text className="font-bold text-brand-dark">Temel besinleri göster</Text>
+              </Pressable>
+            </View>
           )
         }
         renderItem={({ item }) => {
