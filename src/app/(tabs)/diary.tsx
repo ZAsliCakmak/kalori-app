@@ -3,6 +3,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { Image, Pressable, ScrollView, Text, View } from "react-native";
 import { FormModal } from "@/components/FormModal";
+import { Hydration } from "@/components/Hydration";
 import { COLORS, IconBubble, MacroCards, Screen, TabHeader } from "@/components/ui";
 import {
   DAYS_SHORT,
@@ -91,7 +92,9 @@ export default function DiaryScreen() {
         <View className="mt-3">
           <MacroCards totals={totals} targets={macroTargets(goalKcal)} />
         </View>
-
+        <View className="mt-3">
+          <Hydration date={date} />
+        </View> 
         {/* Öğünler */}
         {MEALS.map((meal) => {
           const items = dayEntries.filter((e) => e.meal === meal.key);
