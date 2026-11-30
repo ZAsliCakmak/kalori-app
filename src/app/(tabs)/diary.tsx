@@ -190,6 +190,18 @@ export default function DiaryScreen() {
             </View>
           ))}
         </View>
+        <View className="mt-3 rounded-3xl bg-white p-4">
+          <Text className="text-xl font-bold text-ink">Gün sonu özeti</Text>
+          <Text className="mt-2 text-sm text-slate-600">
+            {dayEntries.length} besin kaydı · {dayExercises.length} egzersiz
+          </Text>
+          <Text className="mt-2 text-sm font-semibold text-ink">
+            Alınan kalori: {fmt(totals.kcal)} kcal
+          </Text>
+          <Text className="mt-1 text-sm font-semibold text-ink">
+            Egzersizle yakılan: {fmt(burned)} kcal
+          </Text>
+        </View>  
       </ScrollView>
 
       <FormModal
