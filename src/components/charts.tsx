@@ -20,7 +20,7 @@ export function BarChart({
     <View>
       <View style={{ height }} className="flex-row items-end">
         <View
-          className="absolute left-0 right-0 border-t border-slate-300"
+          className="absolute left-0 right-0 border-t border-faint"
           style={{ top: goalTop }}
         />
         {data.map((d, i) => {
@@ -44,15 +44,15 @@ export function BarChart({
       {showLabels ? (
         <View className="mt-2 flex-row">
           {data.map((d, i) => (
-            <Text key={i} className="flex-1 text-center text-[11px] text-slate-500">
+            <Text key={i} className="flex-1 text-center text-[11px] text-muted">
               {d.label}
             </Text>
           ))}
         </View>
       ) : (
         <View className="mt-2 flex-row justify-between">
-          <Text className="text-[11px] text-slate-500">{data[0]?.label}</Text>
-          <Text className="text-[11px] text-slate-500">{data[data.length - 1]?.label}</Text>
+          <Text className="font-body text-[11px] text-muted">{data[0]?.label}</Text>
+          <Text className="font-body text-[11px] text-muted">{data[data.length - 1]?.label}</Text>
         </View>
       )}
     </View>
@@ -101,7 +101,7 @@ export function LineChart({
               x2={width}
               y1={y(target)}
               y2={y(target)}
-              stroke="#CBD5E1"
+              stroke={COLORS.line}
               strokeDasharray="4 4"
             />
           ) : null}
@@ -113,7 +113,7 @@ export function LineChart({
               cx={x(i)}
               cy={y(p.value)}
               r={4}
-              fill={i === points.length - 1 ? COLORS.brand : "#fff"}
+              fill={i === points.length - 1 ? COLORS.brand : COLORS.onBrand}
               stroke={COLORS.brand}
               strokeWidth={2}
             />
@@ -123,9 +123,9 @@ export function LineChart({
         <View style={{ height }} />
       )}
       <View className="mt-1 flex-row justify-between">
-        <Text className="text-[11px] text-slate-500">{points[0]?.label}</Text>
+        <Text className="font-body text-[11px] text-muted">{points[0]?.label}</Text>
         {points.length > 1 ? (
-          <Text className="text-[11px] font-bold text-brand-dark">
+          <Text className="text-[11px] font-bodysemi text-brand-dark">
             {points[points.length - 1]?.label}
           </Text>
         ) : null}

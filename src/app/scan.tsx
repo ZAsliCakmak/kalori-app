@@ -1,21 +1,32 @@
-import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { ArrowLeft, Minus, Plus } from "lucide-react-native";
 import { useState } from "react";
-import { ActivityIndicator, Image, Pressable, ScrollView, Text, View } from "react-native";
-import { Bar, COLORS, Card, Chip, IconBubble, PrimaryButton, Screen, StackHeader } from "@/components/ui";
-import { fmt, mealForNow, round1, todayKey } from "@/lib/calc";
+import { Image, Pressable, ScrollView, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Button, NUM } from "@/components/kit";
+import { Mascot } from "@/components/Mascot";
+import { COLORS } from "@/components/ui";
+import { mealForNow, round1, todayKey } from "@/lib/calc";
+import { num, one } from "@/lib/format";
 import { ScanResult, analyzeMeal } from "@/lib/gemini";
 import { isGeminiConfigured } from "@/lib/geminiConfig";
 import { useStore } from "@/lib/store";
-import { MEALS, MealKey } from "@/lib/types";
+import { ScanLoading } from "@/components/ScanLoading";
+import { MEALS, MealKey, mealLabel } from "@/lib/types";
+
+import { L } from "@/lib/i18n";
+import { showToast } from "@/lib/toast";
 
 export default function ScanScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ meal?: string; date?: string }>();
   const { goalKcal, addEntry } = useStore();
 
   const [uri, setUri] = useState<string | null>(null);
+  // Seçilen fotoğraf önce gösterilir; yapay zekâya ancak kullanıcı onaylayınca gider.
+  const [pending, setPending] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ScanResult | null>(null);
@@ -35,7 +46,7 @@ export default function ScanScreen() {
     if (source === "camera") {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
       if (!perm.granted) {
-        setError("Fotoğraf çekmek için kamera izni gerekiyor.");
+        setError(L("Camera access is needed to take a photo."));
         return;
       }
       res = await ImagePicker.launchCameraAsync(options);
@@ -46,15 +57,24 @@ export default function ScanScreen() {
     if (!asset?.base64) return;
 
     setUri(asset.uri);
+    setPending(asset.base64);
     setResult(null);
     setMult(1);
+  };
+
+  const analyze = async () => {
+    if (!pending) return;
+    setError(null);
     setLoading(true);
     try {
-      const r = await analyzeMeal(asset.base64);
-      if (r.items.length === 0) setError("Fotoğrafta yiyecek bulunamadı. Tekrar dene.");
-      else setResult(r);
+      const r = await analyzeMeal(pending);
+      if (r.items.length === 0) setError(L("No food found in that photo. Try another one."));
+      else {
+        setResult(r);
+        setPending(null);
+      }
     } catch (e: any) {
-      setError(e?.message ?? "Analiz başarısız oldu.");
+      setError(L(e?.message ?? "The photo could not be analyzed."));
     } finally {
       setLoading(false);
     }
@@ -84,173 +104,156 @@ export default function ScanScreen() {
       fat: round1(total.fat),
       ai: true,
     });
+    showToast(L("Added to {meal}", { meal: L(mealLabel(meal)) }));
     if (router.canDismiss()) router.dismissAll();
   };
 
-  const macroMax = Math.max(total.protein, total.carbs, total.fat, 1);
+  const TITLE = "font-serif text-[26px] leading-[34px] text-ink";
+  const H2 = "font-display text-lg text-ink";
+  const LINK = "mb-3 flex-row items-center rounded-2xl border-[1.5px] border-line px-5 active:opacity-60";
+  const macros = [
+    { label: "Protein", value: total.protein, color: COLORS.protein },
+    { label: "Carbs", value: total.carbs, color: COLORS.carbs },
+    { label: "Fat", value: total.fat, color: COLORS.fat },
+  ];
+  const macroKcal = total.protein * 4 + total.carbs * 4 + total.fat * 9;
 
   return (
-    <Screen>
-      <StackHeader title="AI tarama" />
-      <ScrollView contentContainerClassName="px-4 pb-8">
-        {!isGeminiConfigured ? (
-          <Card>
-            <Text className="text-lg font-bold text-ink">Gemini anahtarı eksik</Text>
-            <Text className="mt-1 text-sm text-slate-600">
-              AI taramayı kullanmak için aistudio.google.com/apikey adresinden ücretsiz bir anahtar al
-              ve src/lib/geminiConfig.ts dosyasına yapıştır.
+    <View className="flex-1 bg-bg" style={{ paddingTop: insets.top }}>
+      <ScrollView contentContainerClassName="grow px-6 pb-8">
+        {!isGeminiConfigured && !result ? (
+          <View className="mt-8">
+            <Text className={TITLE}>{L("Photo logging is not set up yet")}</Text>
+            <Text className="mt-3 font-body text-base leading-6 text-ink">
+              {L("Get a free key from aistudio.google.com/apikey and paste it into src/lib/geminiConfig.ts.")}
             </Text>
-          </Card>
+          </View>
         ) : (
           <>
-            {uri ? (
-              <View className="overflow-hidden rounded-3xl bg-black">
-                <Image source={{ uri }} className="h-72 w-full" resizeMode="cover" />
-                <View className="absolute left-3 top-3 flex-row items-center rounded-full bg-ink/80 px-3 py-2">
-                  <Ionicons name="sparkles" size={14} color="#4ADE80" />
-                  <Text className="ml-2 text-xs font-bold text-white">
-                    {loading ? "Analiz ediliyor…" : "AI analizi"}
-                  </Text>
+            {loading && uri ? (
+              <ScanLoading uri={uri} />
+            ) : uri ? (
+              <Image source={{ uri }} className={`mt-3 w-full rounded-2xl bg-pill ${pending && !loading && !error ? "h-80" : "h-56"}`} resizeMode="cover" />
+            ) : null}
+
+            {pending && !loading && !error && !result ? (
+              <>
+                <Text className={`mt-5 ${TITLE}`}>{L("Is this the right photo?")}</Text>
+                <Text className="mt-2 font-body text-base leading-6 text-ink">
+                  {L("Check the photo before it is analyzed. If it is not the plate you meant, pick another one.")}
+                </Text>
+              </>
+            ) : loading && uri ? null : !result ? (
+              <View className={uri ? "items-center" : "flex-1 items-center justify-center"}>
+                <View className={uri ? "mt-2" : ""}>
+                  {loading ? <Mascot size={136} clip="thinking" /> : <Mascot size={136} mood={error ? "oops" : "photo"} />}
                 </View>
-                {loading ? (
-                  <View className="absolute inset-0 items-center justify-center bg-black/40">
-                    <ActivityIndicator size="large" color="#fff" />
-                  </View>
-                ) : null}
+                <Text className={`mt-2 text-center ${TITLE}`}>
+                  {L(loading ? "Looking at your plate" : error ? "That did not work" : "Log a meal from a photo")}
+                </Text>
+                <Text className="mt-3 text-center font-body text-base leading-6 text-ink">
+                  {loading
+                    ? L("This usually takes a few seconds.")
+                    : error ?? L("Take a picture of your plate. I will estimate what is on it and how many calories it has.")}
+                </Text>
               </View>
             ) : (
-              <Card className="items-center py-10">
-                <IconBubble name="camera-outline" size={72} bg="bg-brand-soft" color={COLORS.brandDark} />
-                <Text className="mt-4 text-xl font-extrabold text-ink">Tabağının fotoğrafını çek</Text>
-                <Text className="mt-1 text-center text-sm text-slate-600">
-                  Yapay zekâ tabaktaki besinleri tanır; kalori ve makroları tahmin eder.
-                </Text>
-              </Card>
-            )}
-
-            {error ? <Text className="mt-3 text-center text-sm text-fat">{error}</Text> : null}
-
-            {result ? (
               <>
-                <Card className="mt-3">
-                  <View className="flex-row items-start">
-                    <View className="flex-1 pr-3">
-                      <Text className="text-[11px] font-bold tracking-widest text-brand-dark">
-                        AI TAHMİNİ
+                <Text className={`mt-6 ${TITLE}`}>{result.name}</Text>
+                {result.description ? <Text className="mt-1 font-body text-sm text-muted">{result.description}</Text> : null}
+
+                <Text className="mt-6 font-bodysemi text-ink" style={{ fontSize: 56, lineHeight: 64, fontVariant: ["tabular-nums"] }}>
+                  {num(total.kcal)}
+                  <Text className="font-bodymed text-xl text-muted"> kcal</Text>
+                </Text>
+                <Text style={NUM} className="mt-1 font-body text-sm text-muted">
+                  {L("An estimate from the photo, about {pct}% of your daily target.", { pct: Math.round((total.kcal / goalKcal) * 100) })}
+                </Text>
+
+                <View className="mt-6 h-2 flex-row overflow-hidden rounded-full bg-pill">
+                  {macroKcal > 0
+                    ? macros.map((m, i) => (
+                        <View key={m.label} style={{ flex: m.value * (m.label === "Fat" ? 9 : 4), backgroundColor: m.color, marginRight: i < 2 ? 3 : 0 }} />
+                      ))
+                    : null}
+                </View>
+                <View className="mt-4 flex-row">
+                  {macros.map((m) => (
+                    <View key={m.label} className="flex-1">
+                      <Text style={NUM} className="font-bodysemi text-xl text-ink">
+                        {Math.round(m.value)}
+                        <Text className="font-body text-sm text-muted"> g</Text>
                       </Text>
-                      <Text className="text-2xl font-extrabold text-ink">{result.name}</Text>
-                      {result.description ? (
-                        <Text className="mt-1 text-sm text-slate-600">{result.description}</Text>
-                      ) : null}
+                      <Text className="mt-1 font-body text-sm text-muted">{L(m.label)}</Text>
                     </View>
-                    <View className="items-end">
-                      <Text className="text-4xl font-extrabold text-ink">{fmt(total.kcal)}</Text>
-                      <Text className="text-xs text-slate-500">kcal</Text>
-                      <Text className="mt-1 text-xs font-bold text-brand-dark">
-                        günlük hedefin %{Math.round((total.kcal / goalKcal) * 100)}'i
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View className="-mx-1 mt-4 flex-row">
-                    {[
-                      { label: "Protein", value: total.protein, color: COLORS.protein },
-                      { label: "Karb.", value: total.carbs, color: COLORS.carbs },
-                      { label: "Yağ", value: total.fat, color: COLORS.fat },
-                    ].map((m) => (
-                      <View key={m.label} className="mx-1 flex-1 rounded-2xl bg-bg p-3">
-                        <Text className="text-xs text-slate-600">{m.label}</Text>
-                        <Text className="mb-2 text-2xl font-extrabold text-ink">
-                          {Math.round(m.value)}
-                          <Text className="text-sm font-semibold"> g</Text>
-                        </Text>
-                        <Bar pct={(m.value / macroMax) * 100} color={m.color} />
-                      </View>
-                    ))}
-                  </View>
-
-                  <View className="mt-4">
-                    {result.items.map((i, idx) => (
-                      <View key={idx} className="flex-row items-center border-t border-slate-100 py-2.5">
-                        <View className="mr-3 h-2.5 w-2.5 rounded-full bg-brand" />
-                        <Text className="flex-1 text-sm font-semibold text-ink" numberOfLines={1}>
-                          {i.name}
-                        </Text>
-                        <Text className="text-xs text-slate-600">
-                          ~{Math.round(i.grams * mult)} g • {fmt(i.kcal * mult)} kcal
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-
-                  <View className="mt-3 rounded-2xl bg-bg p-3">
-                    <View className="flex-row items-center justify-between">
-                      <Text className="text-sm font-semibold text-ink">Porsiyon çarpanı</Text>
-                      <Text className="text-lg font-extrabold text-brand-dark">
-                        {String(mult).replace(".", ",")}x (%{Math.round(mult * 100)})
-                      </Text>
-                    </View>
-                    <View className="mt-2 flex-row items-center">
-                      <Pressable
-                        onPress={() => setMult((m) => Math.max(0.25, m - 0.25))}
-                        className="h-10 w-10 items-center justify-center rounded-full bg-white"
-                      >
-                        <Ionicons name="remove" size={20} color={COLORS.ink} />
-                      </Pressable>
-                      <View className="mx-3 flex-1">
-                        <Bar pct={(mult / 3) * 100} color={COLORS.brand} height={8} />
-                      </View>
-                      <Pressable
-                        onPress={() => setMult((m) => Math.min(3, m + 0.25))}
-                        className="h-10 w-10 items-center justify-center rounded-full bg-white"
-                      >
-                        <Ionicons name="add" size={20} color={COLORS.ink} />
-                      </Pressable>
-                    </View>
-                  </View>
-                </Card>
-
-                <Text className="mb-2 mt-4 text-xs font-bold tracking-widest text-slate-600">ÖĞÜN</Text>
-                <View className="flex-row flex-wrap">
-                  {MEALS.map((m) => (
-                    <Chip key={m.key} label={m.label} active={meal === m.key} dark onPress={() => setMeal(m.key)} />
                   ))}
                 </View>
 
-                <View className="mt-2">
-                  <PrimaryButton label="Onayla ve ekle" icon="checkmark-circle-outline" onPress={confirm} />
+                <Text className={`mb-4 mt-8 ${H2}`}>{L("What I see")}</Text>
+                {result.items.map((i, idx) => (
+                  <View key={idx} className="mb-3 flex-row items-center rounded-tile bg-pill px-5" style={{ minHeight: 64 }}>
+                    <View className="flex-1 py-3 pr-3">
+                      <Text className="font-bodymed text-base text-ink" numberOfLines={1}>{i.name}</Text>
+                      <Text style={NUM} className="mt-1 font-body text-sm text-muted">{L("about {g} g", { g: Math.round(i.grams * mult) })}</Text>
+                    </View>
+                    <Text style={NUM} className="font-bodysemi text-base text-ink">{num(i.kcal * mult)} kcal</Text>
+                  </View>
+                ))}
+
+                <Text className={`mb-4 mt-5 ${H2}`}>{L("How much did you eat?")}</Text>
+                <View className="h-16 flex-row items-center rounded-2xl bg-pill px-2">
+                  <Pressable onPress={() => setMult((m) => Math.max(0.25, m - 0.25))} accessibilityLabel={L("Less")} className="h-12 w-12 items-center justify-center rounded-full bg-card active:opacity-60">
+                    <Minus size={20} strokeWidth={2} color={COLORS.ink} />
+                  </Pressable>
+                  <Text style={NUM} className="flex-1 text-center font-bodysemi text-lg text-ink">
+                    {L("{pct}% of the plate", { pct: Math.round(mult * 100) })}
+                  </Text>
+                  <Pressable onPress={() => setMult((m) => Math.min(3, m + 0.25))} accessibilityLabel={L("More")} className="h-12 w-12 items-center justify-center rounded-full bg-card active:opacity-60">
+                    <Plus size={20} strokeWidth={2} color={COLORS.ink} />
+                  </Pressable>
                 </View>
-                <Text className="mt-3 text-center text-xs text-slate-500">
-                  Değerler fotoğraftan yapılan tahmindir; gerçek değerler farklı olabilir.
-                </Text>
+
+                <Text className={`mb-4 mt-8 ${H2}`}>{L("Which meal?")}</Text>
+                <View className="flex-row flex-wrap">
+                  {MEALS.map((m) => (
+                    <Pressable key={m.key} onPress={() => setMeal(m.key)} className={`mb-2 mr-2 h-10 justify-center rounded-sm2 px-4 ${meal === m.key ? "bg-solid" : "bg-pill"}`}>
+                      <Text className="font-bodymed text-sm" style={{ color: meal === m.key ? COLORS.onButton : COLORS.muted }}>{L(m.label)}</Text>
+                    </Pressable>
+                  ))}
+                </View>
               </>
-            ) : null}
+            )}
 
             {!loading ? (
-              <View className="mt-4 flex-row">
-                <Pressable
-                  onPress={() => pick("library")}
-                  className="mr-2 h-14 flex-1 flex-row items-center justify-center rounded-full bg-pill"
-                >
-                  <Ionicons name="images-outline" size={20} color={COLORS.ink} />
-                  <Text className="ml-2 text-sm font-bold text-ink">Galeriden seç</Text>
-                </Pressable>
-                <Pressable
-                  onPress={() => pick("camera")}
-                  className={`h-14 flex-1 flex-row items-center justify-center rounded-full ${
-                    result ? "bg-pill" : "bg-brand"
-                  }`}
-                >
-                  <Ionicons name={result ? "refresh" : "camera"} size={20} color={result ? COLORS.ink : "#fff"} />
-                  <Text className={`ml-2 text-sm font-bold ${result ? "text-ink" : "text-white"}`}>
-                    {result ? "Tekrar tara" : "Fotoğraf çek"}
-                  </Text>
+              <View className="mt-8">
+                {result || error || pending ? (
+                  <Pressable onPress={() => pick("camera")} className={LINK} style={{ minHeight: 56 }}>
+                    <Text className="flex-1 font-bodymed text-base text-ink">{L("Take another photo")}</Text>
+                  </Pressable>
+                ) : null}
+                <Pressable onPress={() => pick("library")} className={LINK} style={{ minHeight: 56 }}>
+                  <Text className="flex-1 font-bodymed text-base text-ink">{L(pending ? "Choose another from your library" : "Choose from your library")}</Text>
                 </Pressable>
               </View>
             ) : null}
           </>
         )}
       </ScrollView>
-    </Screen>
+
+      <View className="flex-row items-center px-6 pt-2" style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
+        <Pressable onPress={() => router.back()} accessibilityLabel={L("Back")} className="mr-3 h-14 w-14 items-center justify-center rounded-2xl bg-pill active:opacity-70">
+          <ArrowLeft size={20} strokeWidth={2} color={COLORS.ink} />
+        </Pressable>
+        <View className="flex-1">
+          {result ? (
+            <Button label={L("Add to {meal}", { meal: L(mealLabel(meal)) })} onPress={confirm} />
+          ) : pending ? (
+            <Button label={L(loading ? "Analyzing…" : "Analyze this photo")} onPress={analyze} disabled={loading} />
+          ) : (
+            <Button label={L("Take a photo")} onPress={() => pick("camera")} disabled={loading || !isGeminiConfigured} />
+          )}
+        </View>
+      </View>
+    </View>
   );
 }

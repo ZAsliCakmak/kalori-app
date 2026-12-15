@@ -40,3 +40,8 @@ yarn-error.*
 # yerel ayar dosyaları (anahtarlar) — şablonları: *.example.ts
 src/lib/firebaseConfig.ts
 src/lib/geminiConfig.ts
+src/lib/groqConfig.ts
+
+# Mac’te npx expo run:ios / prebuild ile oluşan yerel klasörler
+ios/
+android/

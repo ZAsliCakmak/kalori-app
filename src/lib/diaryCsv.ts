@@ -1,4 +1,5 @@
 import { mealLabel, type Entry, type Exercise, type WeightLog } from "./types";
+import { L } from "./i18n";
 
 type Diary = {
   entries: Entry[];
@@ -15,21 +16,21 @@ function cell(value: string | number = "") {
 }
 
 export function diaryCsv({ entries, exercises, water, weights }: Diary): string | null {
-  const header = ["Tarih", "Tür", "Öğün", "Ad", "Gram", "Kalori (kcal)", "Protein (g)",
-    "Karbonhidrat (g)", "Yağ (g)", "Süre (dk)", "Su (ml)", "Kilo (kg)"];
+  const header = ["Date", "Type", "Meal", "Name", "Grams", "Calories (kcal)", "Protein (g)",
+    "Carbs (g)", "Fat (g)", "Duration (min)", "Water (ml)", "Weight (kg)"].map((h) => L(h));
   const rows: (string | number)[][] = [];
   for (const e of entries) {
-    rows.push([e.date, "Besin", mealLabel(e.meal), e.name, e.grams, e.kcal, e.protein,
+    rows.push([e.date, L("Food"), L(mealLabel(e.meal)), L(e.name), e.grams, e.kcal, e.protein,
       e.carbs, e.fat, "", "", ""]);
   }
   for (const e of exercises) {
-    rows.push([e.date, "Egzersiz", "", e.name, "", e.kcal, "", "", "", e.minutes, "", ""]);
+    rows.push([e.date, L("Exercise"), "", L(e.name), "", e.kcal, "", "", "", e.minutes, "", ""]);
   }
   for (const [date, ml] of Object.entries(water)) {
-    rows.push([date, "Su", "", "", "", "", "", "", "", "", ml, ""]);
+    rows.push([date, L("Water"), "", "", "", "", "", "", "", "", ml, ""]);
   }
   for (const w of weights) {
-    rows.push([w.date, "Kilo", "", "", "", "", "", "", "", "", "", w.kg]);
+    rows.push([w.date, L("Weight"), "", "", "", "", "", "", "", "", "", w.kg]);
   }
   if (!rows.length) return null;
   rows.sort((a, b) => String(a[0]).localeCompare(String(b[0])));

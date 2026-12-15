@@ -1,4 +1,5 @@
 import { Food } from "./types";
+import { L } from "./i18n";
 
 /**
  * Open Food Facts — ücretsiz, API anahtarı gerektirmeyen açık besin veritabanı.
@@ -6,7 +7,7 @@ import { Food } from "./types";
  */
 const HOST = "https://world.openfoodfacts.org";
 const FIELDS =
-  "code,product_name,product_name_tr,brands,nutriments,image_front_small_url,image_front_url,serving_size,serving_quantity";
+  "code,product_name,product_name_tr,brands,nutriments,image_front_small_url,image_front_url,serving_size,serving_quantity,nutriscore_grade,allergens_tags";
 const HEADERS = { "User-Agent": "KaloriApp/1.0 (Expo; React Native)" };
 
 const num = (v: unknown): number => {
@@ -38,6 +39,8 @@ function mapProduct(p: any): Food | null {
     sugar: opt(n["sugars_100g"]),
     satFat: opt(n["saturated-fat_100g"]),
     sodium: sodiumG === undefined ? undefined : Math.round(sodiumG * 1000),
+    nutriscore: /^[a-e]$/.test(String(p.nutriscore_grade ?? "")) ? (p.nutriscore_grade as Food["nutriscore"]) : undefined,
+    allergens: Array.isArray(p.allergens_tags) && p.allergens_tags.length ? p.allergens_tags.map(String) : undefined,
     serving:
       servingGrams > 0
         ? { label: String(p.serving_size || `${servingGrams} g`), grams: servingGrams }
@@ -50,7 +53,7 @@ export async function searchFoods(query: string, signal?: AbortSignal): Promise<
     `${HOST}/cgi/search.pl?search_terms=${encodeURIComponent(query)}` +
     `&search_simple=1&action=process&json=1&page_size=30&fields=${FIELDS}`;
   const res = await fetch(url, { signal, headers: HEADERS });
-  if (!res.ok) throw new Error(`Sunucu hatası (${res.status})`);
+  if (!res.ok) throw new Error(L("Server error ({s})", { s: res.status }));
   const json = await res.json();
   const foods: Food[] = [];
   for (const p of json.products ?? []) {
@@ -67,7 +70,7 @@ export async function getByBarcode(code: string): Promise<Food | null> {
     { headers: HEADERS }
   );
   if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`Sunucu hatası (${res.status})`);
+  if (!res.ok) throw new Error(L("Server error ({s})", { s: res.status }));
   const json = await res.json();
   if (!json.product) return null;
   return mapProduct({ code, ...json.product });

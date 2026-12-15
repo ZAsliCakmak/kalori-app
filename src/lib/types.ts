@@ -5,10 +5,10 @@ export type IconName = keyof typeof Ionicons.glyphMap;
 export type MealKey = "kahvalti" | "ogle" | "aksam" | "atistirmalik";
 
 export const MEALS: { key: MealKey; label: string; icon: IconName; hint: string }[] = [
-  { key: "kahvalti", label: "Kahvaltı", icon: "sunny-outline", hint: "Güne başlangıç" },
-  { key: "ogle", label: "Öğle", icon: "restaurant-outline", hint: "Öğle yemeği" },
-  { key: "aksam", label: "Akşam", icon: "moon-outline", hint: "Akşam yemeği" },
-  { key: "atistirmalik", label: "Atıştırmalık", icon: "cafe-outline", hint: "Meyve, kuruyemiş veya çay" },
+  { key: "kahvalti", label: "Breakfast", icon: "sunny-outline", hint: "Start of the day" },
+  { key: "ogle", label: "Lunch", icon: "restaurant-outline", hint: "Midday meal" },
+  { key: "aksam", label: "Dinner", icon: "moon-outline", hint: "Evening meal" },
+  { key: "atistirmalik", label: "Snacks", icon: "cafe-outline", hint: "Fruit, nuts or a drink" },
 ];
 
 export const mealLabel = (k: MealKey) => MEALS.find((m) => m.key === k)?.label ?? "";
@@ -28,6 +28,8 @@ export type Food = {
   satFat?: number;
   sodium?: number; // mg
   serving?: { label: string; grams: number };
+  nutriscore?: "a" | "b" | "c" | "d" | "e"; // Open Food Facts besin kalitesi
+  allergens?: string[]; // Open Food Facts etiketleri, ör. "en:milk"
 };
 
 export type Entry = {
@@ -54,7 +56,14 @@ export type Exercise = {
   name: string;
   minutes: number;
   kcal: number;
+  source?: "health"; // Apple Sağlık'tan aktarılan aktif enerji
 };
+
+/** Kaydedilmiş öğün (birkaç besin, gramlarıyla). */
+export type MyMeal = { id: string; name: string; items: { food: Food; grams: number }[] };
+
+/** Vücut ölçüsü kaydı (cm). Belge kimliği tarihtir. */
+export type Measurement = { date: string; waist?: number; hip?: number; chest?: number };
 
 export type WeightLog = { date: string; kg: number };
 
@@ -71,19 +80,32 @@ export type Profile = {
   activity: number; // çarpan
   goal: Goal;
   onboarded: boolean;
+  // Onboarding'de sorulan, isteğe bağlı alanlar
+  lang?: "en" | "tr"; // arayüz dili; boşsa cihaz dili
+  pace?: Pace; // haftalık hız; günlük açığı/fazlayı ölçekler
+  diet?: string;
+  avoid?: string[];
+  waterHabit?: string;
 };
 
+export type Pace = "yavas" | "dengeli" | "hizli";
+export const PACES: { value: Pace; label: string; factor: number }[] = [
+  { value: "yavas", label: "Slow and steady", factor: 0.5 },
+  { value: "dengeli", label: "Balanced", factor: 1 },
+  { value: "hizli", label: "As fast as possible", factor: 1.5 },
+];
+
 export const ACTIVITIES: { value: number; label: string; hint: string; icon: IconName }[] = [
-  { value: 1.2, label: "Hareketsiz", hint: "Masa başı, az hareket", icon: "bed-outline" },
-  { value: 1.375, label: "Hafif", hint: "Haftada 1-2 antrenman", icon: "walk-outline" },
-  { value: 1.55, label: "Orta", hint: "Haftada 3-5 antrenman", icon: "bicycle-outline" },
-  { value: 1.725, label: "Yoğun", hint: "Haftada 6+ antrenman veya bedensel iş", icon: "flash-outline" },
+  { value: 1.2, label: "Mostly sitting", hint: "Desk work, little movement", icon: "bed-outline" },
+  { value: 1.375, label: "Lightly active", hint: "1 to 2 workouts a week", icon: "walk-outline" },
+  { value: 1.55, label: "Active", hint: "3 to 5 workouts a week", icon: "bicycle-outline" },
+  { value: 1.725, label: "Very active", hint: "6 or more workouts a week, or physical work", icon: "flash-outline" },
 ];
 
 export const GOALS: { value: Goal; label: string; hint: string; delta: number; icon: IconName }[] = [
-  { value: "ver", label: "Kilo ver", hint: "Günlük ihtiyacın biraz altında beslen.", delta: -500, icon: "flame-outline" },
-  { value: "koru", label: "Kilonu koru", hint: "Aldığın ve harcadığın enerjiyi dengede tut.", delta: 0, icon: "scale-outline" },
-  { value: "al", label: "Kas / kilo al", hint: "Günlük ihtiyacın biraz üzerinde beslen.", delta: 300, icon: "barbell-outline" },
+  { value: "ver", label: "Lose weight", hint: "Eat a little below what you burn.", delta: -500, icon: "flame-outline" },
+  { value: "koru", label: "Maintain weight", hint: "Keep intake and burn in balance.", delta: 0, icon: "scale-outline" },
+  { value: "al", label: "Gain weight", hint: "Eat a little above what you burn.", delta: 300, icon: "barbell-outline" },
 ];
 
 export const WATER_GOAL_ML = 2500;
