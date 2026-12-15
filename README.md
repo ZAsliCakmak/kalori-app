@@ -65,15 +65,35 @@ npx expo start -c
 QR kodu Expo Go ile okut (telefon ve bilgisayar aynı Wi-Fi'da olmalı; olmazsa
 `npx expo start -c --tunnel`). Expo SDK 58 kullanır — Expo Go'nun güncel sürümü gerekir.
 
+Apple Sağlık bağlantısı ve ana ekran widget'ı Expo Go'da çalışmaz, orada gizlenir.
+Bunları denemek için Mac üzerinden derleme gerekir: [KURULUM-MAC.md](KURULUM-MAC.md).
+
+## Özellikler
+
+- Kişisel kalori hedefi (Mifflin-St Jeor) ve makro dağılımı
+- Yemek ekleme: barkod, arama, fotoğraf (AI), yazıyla tarif (AI), hızlı ekleme, kayıtlı öğünler
+- Nutri-Score ve alerjen uyarısı
+- Su, egzersiz (MET ile kalori), kilo ve vücut ölçüsü takibi, ilerleme fotoğrafları (sadece telefonda)
+- İlerleme grafikleri, haftalık özet, rozetler
+- Kalana göre öğün önerisi ve Fındık'a sor (AI sohbet)
+- Öğün ve su hatırlatıcıları (yerel bildirim), günü görsel olarak paylaşma
+- Ayarlar: titreşim, animasyonları azaltma, hatırlatma sesi
+- Türkçe ve İngilizce
+
 ## Yapı
 
 - `src/app/onboarding.tsx`, `plan.tsx` — hedef ayarı ve günlük plan
-- `src/app/(tabs)/index.tsx` — Ana sayfa: hafta şeridi, kalan kalori, makrolar, öğünler, su, egzersiz
-- `src/app/(tabs)/progress.tsx` — İlerleme: seri, kilo eğilimi, kalori ve makro grafikleri
-- `src/app/(tabs)/profile.tsx` — Profil ve beslenme planı
-- `src/app/add.tsx` — Besin arama / hızlı ekleme / hızlı kalori
-- `src/app/food.tsx` — Besin detayı, porsiyon, favori
+- `src/app/(tabs)/index.tsx` — Ana sayfa: hafta şeridi, kalan kalori, makrolar, öğünler, su, egzersiz, öneriler
+- `src/app/(tabs)/progress.tsx` — İlerleme: seri, haftalık özet, kilo ve kalori grafikleri, ölçüler, fotoğraflar, rozetler
+- `src/app/(tabs)/profile.tsx` — Profil, hatırlatıcılar ve ayarlar
+- `src/app/edit-profile.tsx` — Hedefleri ve bilgileri düzenleme
+- `src/app/add.tsx` — Besin arama, yazıyla ekleme, kayıtlı öğünler, hızlı ekleme
+- `src/app/food.tsx` — Besin detayı, porsiyon, favori, Nutri-Score, alerjen uyarısı
 - `src/app/scan.tsx` — AI ile yemek fotoğrafı analizi (Gemini, yedek Groq)
 - `src/app/barcode.tsx` — Barkod okutma
-- `src/lib/store.tsx` — Firestore verisi (`users/{uid}` + `entries`, `exercises`, `weights`)
-- `src/lib/api.ts`, `gemini.ts`, `calc.ts` — API istemcileri ve hesaplamalar
+- `src/app/coach.tsx` — Fındık'a sor (AI sohbet)
+- `src/components/LaunchScreen.tsx` — Açılış ekranı
+- `src/lib/store.tsx` — Firestore verisi (`users/{uid}` + `entries`, `exercises`, `weights`, `measurements`)
+- `src/lib/api.ts`, `gemini.ts`, `calc.ts`, `exercises.ts` — API istemcileri ve hesaplamalar
+- `src/lib/reminders.ts`, `health.ts`, `widget.ts` — Bildirimler, Apple Sağlık, widget
+- `targets/widget/` — SwiftUI widget (yalnızca iOS derlemesinde)
