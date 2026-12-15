@@ -66,7 +66,7 @@ QR kodu Expo Go ile okut (telefon ve bilgisayar aynı Wi-Fi'da olmalı; olmazsa
 `npx expo start -c --tunnel`). Expo SDK 58 kullanır — Expo Go'nun güncel sürümü gerekir.
 
 Apple Sağlık bağlantısı ve ana ekran widget'ı Expo Go'da çalışmaz, orada gizlenir.
-Bunları denemek için Mac üzerinden derleme gerekir: [KURULUM-MAC.md](KURULUM-MAC.md).
+Bunlar yalnızca Mac üzerinden alınan iOS derlemesinde çalışır.
 
 ## Özellikler
 
