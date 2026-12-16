@@ -301,6 +301,7 @@ export const TR: Record<string, string> = {
   "{n} foods and {m} workout logged on this day.": "Bu gün {n} besin ve {m} egzersiz kaydedildi.",
   "Edit amount": "Miktarı düzenle",
   "New amount": "Yeni miktar",
+  "Tap an item to change its amount.": "Miktarını değiştirmek için bir kaleme dokun.",
   "e.g. Running": "Örn. Koşu",
   Duration: "Süre",
   "Calories burned": "Yakılan kalori",
