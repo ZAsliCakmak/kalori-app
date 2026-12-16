@@ -7,11 +7,17 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.kalori.dersprojesi",
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.com.kalori.dersprojesi"
+        ]
+      }
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#1A7F43",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -21,6 +27,15 @@
     "scheme": "kaloriapp",
     "plugins": [
       "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#FFFFFF"
+        }
+      ],
       [
         "expo-camera",
         {
@@ -34,7 +49,17 @@
           "cameraPermission": "Yemek fotoğrafı çekmek için kamera kullanılır."
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "@kingstinct/react-native-healthkit",
+        {
+          "NSHealthShareUsageDescription": "Bugünkü adım ve aktif enerjini egzersiz bölümünde göstermek için Apple Sağlık verilerini okur.",
+          "NSHealthUpdateUsageDescription": "Uygulama Apple Sağlık'a veri yazmaz.",
+          "background": false
+        }
+      ],
+      "@bacons/apple-targets",
+      "./plugins/withoutPush.js"
     ]
   }
 }

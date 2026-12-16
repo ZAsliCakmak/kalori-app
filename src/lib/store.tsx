@@ -1,5 +1,15 @@
 import { onAuthStateChanged, signInAnonymously } from "firebase/auth";
-import { collection, deleteDoc, doc, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
+import {
+  arrayRemove,
+  arrayUnion,
+  collection,
+  deleteDoc,
+  doc,
+  increment,
+  onSnapshot,
+  setDoc,
+  updateDoc,
+} from "firebase/firestore";
 import React, {
   createContext,
   useCallback,
@@ -11,7 +21,10 @@ import React, {
 import { Text, View } from "react-native";
 import { dailyGoal, resizePortion, todayKey } from "./calc";
 import { isFirebaseConfigured } from "./firebaseConfig";
-import { Entry, Exercise, Food, Profile, WeightLog } from "./types";
+import { Entry, Exercise, Food, Measurement, MyMeal, Profile, WeightLog } from "./types";
+import { L } from "./i18n";
+import { showToast } from "./toast";
+import { selectHaptic, tapHaptic } from "./haptics";
 
 /**
  * Firestore yapısı:
@@ -19,6 +32,8 @@ import { Entry, Exercise, Food, Profile, WeightLog } from "./types";
  *   users/{uid}/entries/{id}     → besin kayıtları
  *   users/{uid}/exercises/{id}   → egzersiz kayıtları
  *   users/{uid}/weights/{date}   → kilo kayıtları
+ *   users/{uid}/measurements/{date} → vücut ölçüleri
+ *   (öğünlerim users/{uid} belgesindeki "meals" dizisinde)
  */
 
 export const DEFAULT_PROFILE: Profile = {
@@ -43,6 +58,11 @@ type Store = {
   weights: WeightLog[];
   water: Record<string, number>;
   favorites: Food[];
+  myMeals: MyMeal[];
+  measurements: Measurement[];
+  saveMyMeal: (name: string, items: MyMeal["items"]) => void;
+  removeMyMeal: (id: string) => void;
+  addMeasurement: (m: Measurement) => void;
   selectedFood: Food | null;
   selectFood: (f: Food | null) => void;
   addEntry: (e: Omit<Entry, "id">) => void;
@@ -70,11 +90,11 @@ function Notice({ title, body }: { title: string; body: string }) {
 function messageFor(e: any): string {
   const code = String(e?.code ?? "");
   if (code.includes("operation-not-allowed") || code.includes("admin-restricted"))
-    return "Firebase Console → Authentication → Sign-in method bölümünden Anonymous girişini etkinleştir.";
+    return L("Enable Anonymous sign-in in Firebase Console under Authentication, Sign-in method.");
   if (code.includes("permission-denied"))
-    return "Firestore güvenlik kuralları erişimi engelliyor. Kuralları README'deki gibi güncelle.";
-  if (code.includes("network")) return "İnternet bağlantını kontrol et.";
-  return e?.message ?? "Bilinmeyen hata";
+    return L("Firestore security rules are blocking access. Update the rules as described in the README.");
+  if (code.includes("network")) return L("Check your internet connection.");
+  return e?.message ?? L("Unknown error");
 }
 
 const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -94,10 +114,18 @@ function FirebaseStore({ children }: { children: React.ReactNode }) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [weights, setWeights] = useState<WeightLog[]>([]);
+  const [myMeals, setMyMeals] = useState<MyMeal[]>([]);
+  const [measurements, setMeasurements] = useState<Measurement[]>([]);
   const [selectedFood, selectFood] = useState<Food | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Giriş ve okuma hataları uygulamayı durdurur (veri olmadan devam edilemez)
   const fail = useCallback((e: any) => setError(messageFor(e)), []);
+  // Yazma hataları sadece kısa bir bildirim gösterir; uygulama kullanılmaya devam eder
+  const failWrite = useCallback((e: any) => {
+    console.log("[Firestore] yazma hatası:", e?.code ?? e?.message ?? e);
+    showToast(L("Could not save. {reason}", { reason: messageFor(e) }), "info");
+  }, []);
 
   // Anonim giriş
   useEffect(
@@ -120,6 +148,7 @@ function FirebaseStore({ children }: { children: React.ReactNode }) {
           const d = snap.data() ?? {};
           if (d.profile) setProfile({ ...DEFAULT_PROFILE, ...d.profile });
           setFavorites(Array.isArray(d.favorites) ? d.favorites : []);
+          setMyMeals(Array.isArray(d.meals) ? d.meals : []);
           setWater(d.water ?? {});
           setUserLoaded(true);
         },
@@ -157,6 +186,11 @@ function FirebaseStore({ children }: { children: React.ReactNode }) {
         },
         fail
       ),
+      onSnapshot(
+        collection(db, "users", uid, "measurements"),
+        (snap) => setMeasurements(snap.docs.map((x) => x.data() as Measurement).sort((a, b) => a.date.localeCompare(b.date))),
+        fail
+      ),
     ];
     return () => unsubs.forEach((u) => u());
   }, [uid, db, fail]);
@@ -164,79 +198,112 @@ function FirebaseStore({ children }: { children: React.ReactNode }) {
   const addEntry = useCallback(
     (e: Omit<Entry, "id">) => {
       if (!uid) return;
-      setDoc(doc(db, "users", uid, "entries", newId()), e).catch(fail);
+      setDoc(doc(db, "users", uid, "entries", newId()), e).catch(failWrite);
     },
-    [uid, db, fail]
+    [uid, db, failWrite]
   );
 
   const updateGrams = useCallback(
     (entry: Entry, grams: number) => {
       if (!uid || entry.quick || !(entry.grams > 0) || !Number.isFinite(grams) || grams <= 0) return;
-      updateDoc(doc(db, "users", uid, "entries", entry.id), resizePortion(entry, grams)).catch(fail);
+      updateDoc(doc(db, "users", uid, "entries", entry.id), resizePortion(entry, grams)).catch(failWrite);
     },
-    [uid, db, fail]
+    [uid, db, failWrite]
   );
 
   const removeEntry = useCallback(
     (id: string) => {
       if (!uid) return;
-      deleteDoc(doc(db, "users", uid, "entries", id)).catch(fail);
+      tapHaptic();
+      deleteDoc(doc(db, "users", uid, "entries", id)).catch(failWrite);
     },
-    [uid, db, fail]
+    [uid, db, failWrite]
   );
 
   const addExercise = useCallback(
     (e: Omit<Exercise, "id">) => {
       if (!uid) return;
-      setDoc(doc(db, "users", uid, "exercises", newId()), e).catch(fail);
+      setDoc(doc(db, "users", uid, "exercises", newId()), e).catch(failWrite);
     },
-    [uid, db, fail]
+    [uid, db, failWrite]
   );
 
   const removeExercise = useCallback(
     (id: string) => {
       if (!uid) return;
-      deleteDoc(doc(db, "users", uid, "exercises", id)).catch(fail);
+      tapHaptic();
+      deleteDoc(doc(db, "users", uid, "exercises", id)).catch(failWrite);
     },
-    [uid, db, fail]
+    [uid, db, failWrite]
   );
 
   const saveProfile = useCallback(
     (p: Profile) => {
       if (!uid) return;
       setProfile(p);
-      setDoc(doc(db, "users", uid), { profile: p }, { merge: true }).catch(fail);
+      setDoc(doc(db, "users", uid), { profile: p }, { merge: true }).catch(failWrite);
     },
-    [uid, db, fail]
+    [uid, db, failWrite]
   );
 
   const logWeight = useCallback(
     (kg: number) => {
       if (!uid || kg <= 0) return;
       const date = todayKey();
-      setDoc(doc(db, "users", uid, "weights", date), { date, kg }).catch(fail);
+      setDoc(doc(db, "users", uid, "weights", date), { date, kg }).catch(failWrite);
       saveProfile({ ...profile, weight: kg });
     },
-    [uid, db, fail, profile, saveProfile]
+    [uid, db, failWrite, profile, saveProfile]
   );
 
   const addWater = useCallback(
     (date: string, deltaMl: number) => {
       if (!uid) return;
-      const next = Math.max(0, (water[date] ?? 0) + deltaMl);
-      setDoc(doc(db, "users", uid), { water: { [date]: next } }, { merge: true }).catch(fail);
+      // Sıfırın altına inmesin
+      if (deltaMl < 0 && (water[date] ?? 0) + deltaMl < 0) return;
+      tapHaptic();
+      // increment: art arda hızlı basışlar sunucuda toplanır, hiçbiri kaybolmaz
+      setDoc(doc(db, "users", uid), { water: { [date]: increment(deltaMl) } }, { merge: true }).catch(failWrite);
     },
-    [uid, db, fail, water]
+    [uid, db, failWrite, water]
   );
 
   const toggleFavorite = useCallback(
     (f: Food) => {
       if (!uid) return;
-      const exists = favorites.some((x) => x.id === f.id);
-      const next = exists ? favorites.filter((x) => x.id !== f.id) : [...favorites, f];
-      setDoc(doc(db, "users", uid), { favorites: next }, { merge: true }).catch(fail);
+      // Listeyi baştan yazmak yerine sadece bu besini ekle/çıkar; aynı anda yapılan değişiklikler kaybolmaz
+      selectHaptic();
+      const stored = favorites.find((x) => x.id === f.id);
+      const change = stored ? arrayRemove(stored) : arrayUnion(JSON.parse(JSON.stringify(f)));
+      setDoc(doc(db, "users", uid), { favorites: change }, { merge: true }).catch(failWrite);
     },
-    [uid, db, fail, favorites]
+    [uid, db, failWrite, favorites]
+  );
+
+  const saveMyMeal = useCallback(
+    (name: string, items: MyMeal["items"]) => {
+      if (!uid || !name.trim() || !items.length) return;
+      const meal: MyMeal = JSON.parse(JSON.stringify({ id: newId(), name: name.trim(), items }));
+      setDoc(doc(db, "users", uid), { meals: arrayUnion(meal) }, { merge: true }).catch(failWrite);
+    },
+    [uid, db, failWrite]
+  );
+
+  const removeMyMeal = useCallback(
+    (id: string) => {
+      const stored = myMeals.find((m) => m.id === id);
+      if (!uid || !stored) return;
+      setDoc(doc(db, "users", uid), { meals: arrayRemove(stored) }, { merge: true }).catch(failWrite);
+    },
+    [uid, db, failWrite, myMeals]
+  );
+
+  const addMeasurement = useCallback(
+    (m: Measurement) => {
+      if (!uid) return;
+      setDoc(doc(db, "users", uid, "measurements", m.date), JSON.parse(JSON.stringify(m)), { merge: true }).catch(failWrite);
+    },
+    [uid, db, failWrite]
   );
 
   const value = useMemo<Store>(
@@ -250,6 +317,11 @@ function FirebaseStore({ children }: { children: React.ReactNode }) {
       weights,
       water,
       favorites,
+      myMeals,
+      measurements,
+      saveMyMeal,
+      removeMyMeal,
+      addMeasurement,
       selectedFood,
       selectFood,
       addEntry,
@@ -263,13 +335,13 @@ function FirebaseStore({ children }: { children: React.ReactNode }) {
       saveProfile,
     }),
     [
-      userLoaded, entriesLoaded, exercisesLoaded, weightsLoaded, profile, entries, exercises, weights, water, favorites,
+      userLoaded, entriesLoaded, exercisesLoaded, weightsLoaded, profile, entries, exercises, weights, water, favorites, myMeals, measurements, saveMyMeal, removeMyMeal, addMeasurement,
       selectedFood, addEntry, removeEntry, addExercise, removeExercise, logWeight,
       addWater, toggleFavorite, saveProfile,
     ]
   );
 
-  if (error) return <Notice title="Firebase hatası" body={error} />;
+  if (error) return <Notice title={L("Firebase error")} body={error} />;
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -278,8 +350,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   if (!isFirebaseConfigured) {
     return (
       <Notice
-        title="Firebase ayarları eksik"
-        body="src/lib/firebaseConfig.ts dosyasına Firebase Console'daki web uygulaması yapılandırmasını yapıştır."
+        title={L("Firebase is not set up")}
+        body={L("Paste the web app configuration from Firebase Console into src/lib/firebaseConfig.ts.")}
       />
     );
   }

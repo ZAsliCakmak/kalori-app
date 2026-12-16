@@ -1,27 +1,37 @@
-import { Ionicons } from "@expo/vector-icons";
+import { Ico as Ionicons } from "./Ico";
 import { useRouter } from "expo-router";
 import React from "react";
+import { LinearGradient } from "expo-linear-gradient";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle } from "react-native-svg";
 import { fmt } from "@/lib/calc";
 import { IconName } from "@/lib/types";
 
-export const COLORS = {
-  brand: "#22C55E",
-  brandDark: "#15803D",
-  ink: "#131A2E",
-  pill: "#ECEEFA",
-  protein: "#1D5FD1",
-  carbs: "#F9903C",
-  fat: "#C0261F",
-  muted: "#64748B",
+type Palette = {
+  bg: string; bgGradient: [string, string, ...string[]] | null; card: string; line: string; solid: string;
+  ink: string; muted: string; faint: string; pill: string; disabled: string;
+  brand: string; brandDark: string; brandSoft: string; onBrand: string; accent2: string;
+  protein: string; carbs: string; fat: string; warn: string; warnSoft: string; dangerSoft: string; glow: boolean; tabBar?: "flat" | "floating"; button: string; onButton: string;
+  surface: string; panel: string; acorn: string;
+  /** İsteğe bağlı görünüm ayarları: degrade panel, yay rengi, sekme çubuğu zemini, cam kartlar. */
+  panelGradient?: [string, string] | null; arc?: string; bar?: string; glass?: boolean; acornSoft: string; danger: string; dangerText: string; select: string; scene: string; sceneDeep: string;
 };
 
-export function Screen({ children }: { children: React.ReactNode }) {
+/** Renk paleti kökteki theme.js dosyasından gelir (Tailwind de aynı dosyayı okur). */
+export const COLORS: Palette = require("../../theme");
+
+export function Screen({ children, page }: { children: React.ReactNode; page?: boolean }) {
   const insets = useSafeAreaInsets();
+  if (COLORS.bgGradient) {
+    return (
+      <LinearGradient colors={COLORS.bgGradient} style={{ flex: 1, paddingTop: insets.top }}>
+        {children}
+      </LinearGradient>
+    );
+  }
   return (
-    <View className="flex-1 bg-bg" style={{ paddingTop: insets.top }}>
+    <View className={`flex-1 ${page ? "bg-pill" : "bg-bg"}`} style={{ paddingTop: insets.top }}>
       {children}
     </View>
   );
@@ -30,7 +40,7 @@ export function Screen({ children }: { children: React.ReactNode }) {
 function Logo() {
   return (
     <View className="h-10 w-10 items-center justify-center rounded-xl bg-brand">
-      <Ionicons name="leaf" size={20} color="#fff" />
+      <Ionicons name="leaf" size={20} color={COLORS.onBrand} />
     </View>
   );
 }
@@ -38,12 +48,8 @@ function Logo() {
 /** Sekme ekranlarının üst başlığı. */
 export function TabHeader({ title, right }: { title: string; right?: React.ReactNode }) {
   return (
-    <View className="flex-row items-center px-5 pb-3 pt-2">
-      <Logo />
-      <View className="ml-3 flex-1">
-        <Text className="text-[11px] font-bold tracking-widest text-brand-dark">KALORİ</Text>
-        <Text className="text-xl font-extrabold text-ink">{title}</Text>
-      </View>
+    <View className="flex-row items-center px-6 pb-3 pt-3">
+      <Text className="flex-1 font-display text-[32px] leading-10 tracking-tight text-ink">{title}</Text>
       {right}
     </View>
   );
@@ -58,7 +64,7 @@ export function StackHeader({ title }: { title: string }) {
         <Ionicons name="chevron-back" size={26} color={COLORS.ink} />
       </Pressable>
       <Logo />
-      <Text className="ml-3 flex-1 text-xl font-bold text-ink">{title}</Text>
+      <Text className="ml-3 flex-1 text-xl font-bodysemi text-ink">{title}</Text>
       <Pressable onPress={() => router.canDismiss() && router.dismissAll()} hitSlop={12} className="h-10 w-10 items-center justify-center">
         <Ionicons name="close" size={26} color={COLORS.ink} />
       </Pressable>
@@ -67,7 +73,7 @@ export function StackHeader({ title }: { title: string }) {
 }
 
 export function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return <View className={`rounded-3xl bg-white p-5 ${className}`}>{children}</View>;
+  return <View className={`rounded-2xl bg-card p-5 ${className}`}>{children}</View>;
 }
 
 export function IconBubble({
@@ -100,7 +106,7 @@ export function Segmented<T extends string | number>({
   dark?: boolean;
 }) {
   return (
-    <View className="flex-row rounded-full bg-pill p-1">
+    <View className="flex-row rounded-full bg-card p-1">
       {options.map((o) => {
         const active = o.value === value;
         return (
@@ -108,12 +114,12 @@ export function Segmented<T extends string | number>({
             key={String(o.value)}
             onPress={() => onChange(o.value)}
             className={`flex-1 items-center rounded-full py-2.5 ${
-              active ? (dark ? "bg-ink" : "bg-white") : ""
+              active ? "bg-solid" : ""
             }`}
           >
             <Text
-              className={`text-sm font-semibold ${
-                active ? (dark ? "text-white" : "text-ink") : "text-slate-600"
+              className={`text-sm font-bodymed ${
+                active ? "text-onbrand" : "text-muted"
               }`}
             >
               {o.label}
@@ -155,6 +161,21 @@ export function Ring({
     <View style={{ width: size, height: size }} className="items-center justify-center">
       <Svg width={size} height={size} style={{ position: "absolute" }}>
         <Circle cx={size / 2} cy={size / 2} r={r} stroke={COLORS.pill} strokeWidth={stroke} fill="none" />
+        {COLORS.glow && p > 0 ? (
+          <Circle
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
+            stroke={color}
+            strokeOpacity={0.22}
+            strokeWidth={stroke * 2}
+            fill="none"
+            strokeLinecap="round"
+            strokeDasharray={`${(c * p) / 100} ${c}`}
+            rotation={-90}
+            origin={`${size / 2}, ${size / 2}`}
+          />
+        ) : null}
         <Circle
           cx={size / 2}
           cy={size / 2}
@@ -241,17 +262,17 @@ export function MacroCards({
         const target = targets[m.key];
         const pct = target ? Math.round((val / target) * 100) : 0;
         return (
-          <View key={m.key} className="mx-1 flex-1 rounded-2xl bg-white p-3">
+          <View key={m.key} className="mx-1 flex-1 rounded-2xl bg-card p-3">
             <View className="flex-row items-center justify-between">
-              <Text className={`text-xs font-bold ${m.text}`}>{m.label}</Text>
-              <Text className="text-xs text-slate-500">%{pct}</Text>
+              <Text className={`text-xs font-bodysemi ${m.text}`}>{m.label}</Text>
+              <Text className="font-body text-xs text-muted">%{pct}</Text>
             </View>
             <View className="my-2">
               <Bar pct={pct} color={m.color} />
             </View>
             <View className="flex-row items-end justify-between">
-              <Text className="text-lg font-extrabold text-ink">{Math.round(val)}g</Text>
-              <Text className="mb-0.5 text-xs text-slate-500">/{target}g</Text>
+              <Text className="text-lg font-display text-ink">{Math.round(val)}g</Text>
+              <Text className="font-body mb-0.5 text-xs text-muted">/{target}g</Text>
             </View>
           </View>
         );
@@ -264,11 +285,11 @@ export function MacroCards({
 export function MacroLine({ p, c, f }: { p: number; c: number; f: number }) {
   return (
     <View className="flex-row items-center">
-      <Text className="text-xs font-semibold text-protein">P {Math.round(p)}g</Text>
-      <Text className="mx-1.5 text-xs text-slate-300">•</Text>
-      <Text className="text-xs font-semibold text-carbs">K {Math.round(c)}g</Text>
-      <Text className="mx-1.5 text-xs text-slate-300">•</Text>
-      <Text className="text-xs font-semibold text-fat">Y {Math.round(f)}g</Text>
+      <Text className="text-xs font-bodymed text-protein">P {Math.round(p)}g</Text>
+      <Text className="font-body mx-1.5 text-xs text-faint">•</Text>
+      <Text className="text-xs font-bodymed text-carbs">K {Math.round(c)}g</Text>
+      <Text className="font-body mx-1.5 text-xs text-faint">•</Text>
+      <Text className="text-xs font-bodymed text-fat">Y {Math.round(f)}g</Text>
     </View>
   );
 }
@@ -276,8 +297,8 @@ export function MacroLine({ p, c, f }: { p: number; c: number; f: number }) {
 export function Kcal({ value, size = "text-2xl" }: { value: number; size?: string }) {
   return (
     <View className="flex-row items-end">
-      <Text className={`${size} font-extrabold text-ink`}>{fmt(value)}</Text>
-      <Text className="mb-1 ml-1 text-xs text-slate-500">kcal</Text>
+      <Text className={`${size} font-display text-ink`}>{fmt(value)}</Text>
+      <Text className="font-body mb-1 ml-1 text-xs text-muted">kcal</Text>
     </View>
   );
 }
@@ -298,11 +319,11 @@ export function PrimaryButton({
       onPress={onPress}
       disabled={disabled}
       className={`h-14 flex-row items-center justify-center rounded-full ${
-        disabled ? "bg-slate-300" : "bg-brand active:bg-brand-dark"
+        disabled ? "bg-disabled" : "bg-brand active:bg-brand-dark"
       }`}
     >
-      {icon ? <Ionicons name={icon} size={20} color="#fff" style={{ marginRight: 8 }} /> : null}
-      <Text className="text-base font-bold text-white">{label}</Text>
+      {icon ? <Ionicons name={icon} size={20} color={COLORS.onBrand} style={{ marginRight: 8 }} /> : null}
+      <Text className="text-base font-bodysemi text-onbrand">{label}</Text>
     </Pressable>
   );
 }
@@ -322,10 +343,10 @@ export function Chip({
     <Pressable
       onPress={onPress}
       className={`mb-2 mr-2 rounded-full px-4 py-2.5 ${
-        active ? (dark ? "bg-ink" : "bg-brand-dark") : "bg-white"
+        active ? (dark ? "bg-brand" : "bg-brand-dark") : "bg-card border border-line"
       }`}
     >
-      <Text className={`text-sm font-semibold ${active ? "text-white" : "text-ink"}`}>{label}</Text>
+      <Text className={`text-sm font-bodymed ${active ? "text-onbrand" : "text-ink"}`}>{label}</Text>
     </Pressable>
   );
 }

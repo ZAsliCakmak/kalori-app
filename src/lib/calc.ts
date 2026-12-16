@@ -1,4 +1,4 @@
-import { Entry, GOALS, MealKey, Profile } from "./types";
+import { Entry, GOALS, MealKey, PACES, Profile, WATER_GOAL_ML } from "./types";
 
 /** Mifflin-St Jeor denklemi ile bazal metabolizma hızı (kcal/gün). */
 export function bmr(p: Profile): number {
@@ -13,7 +13,9 @@ export function tdee(p: Profile): number {
 }
 
 export function goalDelta(p: Profile): number {
-  return GOALS.find((g) => g.value === p.goal)?.delta ?? 0;
+  const base = GOALS.find((g) => g.value === p.goal)?.delta ?? 0;
+  const factor = PACES.find((x) => x.value === p.pace)?.factor ?? 1;
+  return Math.round(base * factor);
 }
 
 /** Hedefe göre günlük kalori hedefi. */
@@ -24,12 +26,25 @@ export function dailyGoal(p: Profile): number {
 /** Makro dağılımı: %30 protein, %45 karbonhidrat, %25 yağ. */
 export const MACRO_SPLIT = { protein: 0.3, carbs: 0.45, fat: 0.25 };
 
-export function macroTargets(kcal: number) {
+/** Beslenme tipine göre makro dağılımı; vejetaryen/vegan dengeli dağılımı kullanır. */
+export function macroSplit(diet?: string) {
+  if (diet === "High protein") return { protein: 0.35, carbs: 0.4, fat: 0.25 };
+  if (diet === "Low carb") return { protein: 0.3, carbs: 0.3, fat: 0.4 };
+  return MACRO_SPLIT;
+}
+
+export function macroTargets(kcal: number, diet?: string) {
+  const s = macroSplit(diet);
   return {
-    protein: Math.round((kcal * MACRO_SPLIT.protein) / 4),
-    carbs: Math.round((kcal * MACRO_SPLIT.carbs) / 4),
-    fat: Math.round((kcal * MACRO_SPLIT.fat) / 9),
+    protein: Math.round((kcal * s.protein) / 4),
+    carbs: Math.round((kcal * s.carbs) / 4),
+    fat: Math.round((kcal * s.fat) / 9),
   };
+}
+
+/** Günlük su hedefi: "yeterince içmiyorum" diyen 2 L'den başlar, diğerleri 2,5 L. */
+export function waterGoalMl(p: Profile): number {
+  return p.waterHabit === "No" ? 2000 : WATER_GOAL_ML;
 }
 
 /** Hedef kiloya tahmini varış tarihi (1 kg ≈ 7700 kcal). Hesaplanamıyorsa null. */
