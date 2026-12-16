@@ -7,12 +7,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, NUM } from "@/components/kit";
 import { Mascot } from "@/components/Mascot";
 import { COLORS } from "@/components/ui";
-import { mealForNow, round1, todayKey } from "@/lib/calc";
+import { mealForNow, parseNum, round1, todayKey } from "@/lib/calc";
 import { num, one } from "@/lib/format";
 import { ScanResult, analyzeMeal } from "@/lib/gemini";
 import { isGeminiConfigured } from "@/lib/geminiConfig";
 import { useStore } from "@/lib/store";
 import { ScanLoading } from "@/components/ScanLoading";
+import { FormModal } from "@/components/FormModal";
 import { MEALS, MealKey, mealLabel } from "@/lib/types";
 
 import { L } from "@/lib/i18n";
@@ -31,6 +32,8 @@ export default function ScanScreen() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ScanResult | null>(null);
   const [mult, setMult] = useState(1);
+  // Kullanıcının gramını düzelttiği kalem (sırası); kalori ve makrolar orantılı güncellenir.
+  const [editIdx, setEditIdx] = useState<number | null>(null);
   const [meal, setMeal] = useState<MealKey>(
     MEALS.some((m) => m.key === params.meal) ? (params.meal as MealKey) : mealForNow()
   );
@@ -90,6 +93,16 @@ export default function ScanScreen() {
     }),
     { grams: 0, kcal: 0, protein: 0, carbs: 0, fat: 0 }
   );
+
+  const setItemGrams = (idx: number, shown: number) => {
+    if (!result) return;
+    const items = result.items.map((i, n) => {
+      if (n !== idx || i.grams <= 0) return i;
+      const f = shown / mult / i.grams;
+      return { ...i, grams: i.grams * f, kcal: i.kcal * f, protein: i.protein * f, carbs: i.carbs * f, fat: i.fat * f };
+    });
+    setResult({ ...result, items });
+  };
 
   const confirm = () => {
     if (!result) return;
@@ -189,15 +202,16 @@ export default function ScanScreen() {
                   ))}
                 </View>
 
-                <Text className={`mb-4 mt-8 ${H2}`}>{L("What I see")}</Text>
+                <Text className={`mt-8 ${H2}`}>{L("What I see")}</Text>
+                <Text className="mb-4 mt-1 font-body text-sm text-muted">{L("Tap an item to change its amount.")}</Text>
                 {result.items.map((i, idx) => (
-                  <View key={idx} className="mb-3 flex-row items-center rounded-tile bg-pill px-5" style={{ minHeight: 64 }}>
+                  <Pressable key={idx} onPress={() => setEditIdx(idx)} accessibilityLabel={`${i.name}, ${L("Edit amount")}`} className="mb-3 flex-row items-center rounded-tile bg-pill px-5 active:opacity-70" style={{ minHeight: 64 }}>
                     <View className="flex-1 py-3 pr-3">
                       <Text className="font-bodymed text-base text-ink" numberOfLines={1}>{i.name}</Text>
                       <Text style={NUM} className="mt-1 font-body text-sm text-muted">{L("about {g} g", { g: Math.round(i.grams * mult) })}</Text>
                     </View>
                     <Text style={NUM} className="font-bodysemi text-base text-ink">{num(i.kcal * mult)} kcal</Text>
-                  </View>
+                  </Pressable>
                 ))}
 
                 <Text className={`mb-4 mt-5 ${H2}`}>{L("How much did you eat?")}</Text>
@@ -239,6 +253,18 @@ export default function ScanScreen() {
           </>
         )}
       </ScrollView>
+
+      <FormModal
+        visible={editIdx !== null}
+        title={editIdx !== null && result?.items[editIdx] ? result.items[editIdx].name : L("Edit amount")}
+        fields={[{
+          key: "grams", label: L("New amount"), unit: "g", numeric: true, required: true,
+          validate: (v) => /^\d+(?:[.,]\d)?$/.test(v) && parseNum(v) > 0,
+        }]}
+        initial={{ grams: editIdx !== null && result?.items[editIdx] ? String(Math.round(result.items[editIdx].grams * mult)) : "" }}
+        onClose={() => setEditIdx(null)}
+        onSubmit={({ grams }) => { if (editIdx !== null) setItemGrams(editIdx, parseNum(grams)); setEditIdx(null); }}
+      />
 
       <View className="flex-row items-center px-6 pt-2" style={{ paddingBottom: Math.max(insets.bottom, 16) }}>
         <Pressable onPress={() => router.back()} accessibilityLabel={L("Back")} className="mr-3 h-14 w-14 items-center justify-center rounded-2xl bg-pill active:opacity-70">

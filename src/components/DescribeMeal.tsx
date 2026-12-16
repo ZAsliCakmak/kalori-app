@@ -2,10 +2,12 @@
 import { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { FoodThumb } from "./FoodThumb";
+import { FormModal } from "./FormModal";
 import { Button, NUM } from "./kit";
 import { COLORS } from "./ui";
 import { num } from "../lib/format";
 import { L } from "../lib/i18n";
+import { parseNum } from "../lib/calc";
 
 export type DescribedItem = { name: string; grams: number; kcal: number; protein: number; carbs: number; fat: number };
 
@@ -32,6 +34,17 @@ export function DescribeMeal({
   const [items, setItems] = useState<DescribedItem[] | null>(initialItems);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Gramı düzeltilen kalem; kalori ve makrolar orantılı güncellenir.
+  const [editIdx, setEditIdx] = useState<number | null>(null);
+
+  const setItemGrams = (idx: number, g: number) =>
+    setItems((list) =>
+      (list ?? []).map((i, n) => {
+        if (n !== idx || i.grams <= 0) return i;
+        const f = g / i.grams;
+        return { ...i, grams: g, kcal: i.kcal * f, protein: i.protein * f, carbs: i.carbs * f, fat: i.fat * f };
+      })
+    );
 
   const run = async () => {
     setBusy(true);
@@ -82,8 +95,9 @@ export function DescribeMeal({
       {items ? (
         <View className="mt-5">
           <Text className="font-display text-lg text-ink">{L("What I understood")}</Text>
+          <Text className="mt-1 font-body text-sm text-muted">{L("Tap an item to change its amount.")}</Text>
           {items.map((i, n) => (
-            <View key={n} className="flex-row items-center border-b border-line py-2.5">
+            <Pressable key={n} onPress={() => setEditIdx(n)} accessibilityLabel={`${i.name}, ${L("Edit amount")}`} className="flex-row items-center border-b border-line py-2.5 active:opacity-70">
               <View className="mr-3">
                 <FoodThumb name={i.name} size={44} />
               </View>
@@ -92,7 +106,7 @@ export function DescribeMeal({
                 <Text style={NUM} className="font-body text-sm text-muted">{L("about {g} g", { g: num(i.grams) })}</Text>
               </View>
               <Text style={NUM} className="font-display text-base text-ink">{num(i.kcal)} kcal</Text>
-            </View>
+            </Pressable>
           ))}
           <View className="mt-3 flex-row items-center justify-between">
             <Text className="font-bodymed text-base text-muted">{L("Total")}</Text>
@@ -113,6 +127,17 @@ export function DescribeMeal({
           <Button label={L("Work out calories")} onPress={run} disabled={text.trim().length < 3} />
         )}
       </View>
+      <FormModal
+        visible={editIdx !== null}
+        title={editIdx !== null && items?.[editIdx] ? items[editIdx].name : L("Edit amount")}
+        fields={[{
+          key: "grams", label: L("New amount"), unit: "g", numeric: true, required: true,
+          validate: (v) => /^\d+(?:[.,]\d)?$/.test(v) && parseNum(v) > 0,
+        }]}
+        initial={{ grams: editIdx !== null && items?.[editIdx] ? String(Math.round(items[editIdx].grams)) : "" }}
+        onClose={() => setEditIdx(null)}
+        onSubmit={({ grams }) => { if (editIdx !== null) setItemGrams(editIdx, parseNum(grams)); setEditIdx(null); }}
+      />
     </ScrollView>
   );
 }
